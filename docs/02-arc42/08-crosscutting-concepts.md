@@ -1,11 +1,15 @@
 # 8. Crosscutting concepts
 
+This section describes the concepts that cut across the code: security, validation, errors,
+persistence and configuration.
+
 ## Authentication and authorisation
 
 - Register and login return a signed JWT. The payload holds only the user id (`server/utils/generateToken.js`).
-- The token lifetime comes from `JWT_EXPIRES_IN`, with a default of `7d`.
+- The token lifetime comes from `JWT_EXPIRES_IN`, with a default of `7d`. The code has no way to revoke a token early.
 - Protected routes use `server/middleware/authGuard.js`. It reads the `Authorization: Bearer` header, verifies the token with `JWT_SECRET`, and loads the user from the database on every request.
-- The order routes apply the guard to all their endpoints. Product routes are public. Authorisation for a single order checks that the order belongs to the signed-in user (403 otherwise).
+- All order routes apply the guard, and so does `GET /api/auth/me`. Product routes are public.
+- An order can be read only by its owner. `GET /api/orders/:id` returns 403 for another user (`server/controllers/orderController.js`).
 - In the client, the token is stored in `localStorage`. A 401 response from the API clears the session (`client/src/api/axiosClient.js`).
 
 ## Passwords
@@ -24,7 +28,8 @@ Validation happens in three places:
 | Server models | Mongoose schema rules (required, minimum values, enums) | `server/models/` |
 | Client forms | Form rules that mirror the server rules | `client/src/utils/validators.js` |
 
-The client does not validate the phone field on the server side. The checkout form requires a phone number. The server accepts an order without one. See [11-risks-and-technical-debt.md](11-risks-and-technical-debt.md).
+The checkout form requires a phone number, but the server does not check it. The server accepts an
+order without one. See [R-11 in §11](11-risks-and-technical-debt.md).
 
 ## Error handling
 
@@ -43,15 +48,17 @@ The client does not validate the phone field on the server side. The checkout fo
 
 ## Persistence
 
-- Three Mongoose models: `User`, `Product`, `Order` (see [05-building-block-view.md](05-building-block-view.md)).
+- Three Mongoose models: `User`, `Product`, `Order` (see [C4 Level 4](../03-c4-model/04-code.md)).
 - Timestamps (`createdAt`, `updatedAt`) are on all three.
-- Indexes: unique index on the user email, index on product name and category, index on order user and creation time.
+- Indexes: a unique index on the user email; indexes on product name and category; an index on order user and creation time.
 - Orders keep a copy of each item's name and price at purchase time, so later price changes do not change past orders.
-- The app does not use database transactions. Stock changes and order creation are separate writes. See [ADR-0005](../adr/0005-server-derived-prices-and-stock-rollback.md).
+- The app does not use database transactions. Stock changes and order creation are separate writes. See [ADR-0005](../04-adr/0005-server-derived-prices-and-stock-rollback.md).
 
 ## Configuration
 
-Environment variables are read where they are used. Names are listed in [07-deployment-view.md](07-deployment-view.md). The API does not check at startup that `JWT_SECRET` is set.
+Environment variables are read where they are used. Names are listed in
+[§7](07-deployment-view.md#configuration). The API does not check at startup that `JWT_SECRET`
+is set.
 
 ## Security measures seen in the code
 
@@ -72,3 +79,5 @@ Not applicable: no cache layer or HTTP caching headers are set in the server cod
 ## Background jobs
 
 Not applicable: no scheduled or queued jobs exist in the repository.
+
+**Evidence:** `server/middleware/authGuard.js`, `server/utils/generateToken.js`, `server/models/User.js`, `server/models/Order.js`, `server/models/Product.js`, `server/middleware/errorHandler.js`, `server/controllers/productController.js`, `server/controllers/orderController.js`, `server/routes/orderRoutes.js`, `server/app.js`, `client/src/api/axiosClient.js`

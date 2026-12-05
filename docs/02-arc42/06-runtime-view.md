@@ -1,22 +1,25 @@
 # 6. Runtime view
 
-Four scenarios show the main flows. Each diagram follows the code in the source file named under it.
+This section walks through the four flows that matter most. Each diagram follows the code in the
+source files named under it. The participant names match [C4 Level 2](../03-c4-model/02-container.md).
 
 ## Scenario 1: place an order
+
+Places an order: the server reads the prices, decrements the stock and saves the order.
 
 Source: `server/controllers/orderController.js`, `client/src/pages/CheckoutPage.jsx`, `client/src/api/ordersApi.js`.
 
 ```mermaid
 sequenceDiagram
   participant U as "Shopper"
-  participant C as "React client"
-  participant A as "Express API"
-  participant D as "MongoDB"
+  participant C as "Web Client"
+  participant A as "API Server"
+  participant D as "Database"
   U->>C: Press Place order
   C->>C: Validate shipping fields
   C->>A: POST /api/orders with productId, quantity and shippingAddress
-  A->>A: authGuard loads user from token
-  A->>A: Validate request body
+  A->>A: Auth guard loads the user from the token
+  A->>A: Validate the request body
   loop For each cart line
     A->>D: Find product with stock at least quantity and decrement it
     alt Product missing or stock too low
@@ -38,20 +41,22 @@ Notes:
 
 - The client sends only `productId` and `quantity` for each line. It does not send prices.
 - The server sets `itemsPrice` and `totalPrice` to the same value. No tax or shipping is added.
-- The stock rollback is a series of separate updates, not a database transaction. See [ADR-0005](../adr/0005-server-derived-prices-and-stock-rollback.md).
+- The stock rollback is a series of separate updates, not a database transaction. See [ADR-0005](../04-adr/0005-server-derived-prices-and-stock-rollback.md).
 
 ## Scenario 2: browse and search the catalog
 
-Source: `client/src/pages/HomePage.jsx`, `server/controllers/productController.js`.
+Shows the catalog list, the search and the load-more paging.
+
+Source: `client/src/pages/HomePage.jsx`, `client/src/hooks/useDebounce.js`, `server/controllers/productController.js`.
 
 ```mermaid
 sequenceDiagram
   participant U as "Shopper"
-  participant C as "Home page"
-  participant A as "Product API"
-  participant D as "MongoDB"
+  participant C as "Web Client"
+  participant A as "API Server"
+  participant D as "Database"
   U->>C: Types in the search box
-  C->>C: Wait 400 ms (debounce) and update the URL query
+  C->>C: Wait for the debounce delay (350 ms by default)
   C->>A: GET /api/products with category, search, page and limit
   A->>D: Count matching products
   A->>D: Find one page, newest first
@@ -70,14 +75,16 @@ Notes:
 
 ## Scenario 3: restore the session on page load
 
+Checks a stored token when the page loads, so a signed-in shopper stays signed in after a refresh.
+
 Source: `client/src/context/AuthContext.jsx`, `server/controllers/authController.js`, `server/middleware/authGuard.js`.
 
 ```mermaid
 sequenceDiagram
   participant B as "Browser storage"
-  participant C as "Auth context"
-  participant A as "Express API"
-  participant D as "MongoDB"
+  participant C as "Web Client"
+  participant A as "API Server"
+  participant D as "Database"
   C->>B: Read token and user
   alt Token found
     C->>A: GET /api/auth/me with Bearer token
@@ -94,14 +101,16 @@ sequenceDiagram
 
 ## Scenario 4: sign in
 
+Signs in with email and password and returns a token.
+
 Source: `client/src/pages/AuthPage.jsx`, `server/controllers/authController.js`.
 
 ```mermaid
 sequenceDiagram
   participant U as "Shopper"
-  participant C as "Auth page"
-  participant A as "Express API"
-  participant D as "MongoDB"
+  participant C as "Web Client"
+  participant A as "API Server"
+  participant D as "Database"
   U->>C: Enter email and password
   C->>A: POST /api/auth/login
   A->>D: Find user by normalised email with password field
@@ -113,3 +122,8 @@ sequenceDiagram
     A-->>C: 401 Invalid email or password
   end
 ```
+
+The same 401 message is returned for an unknown email and for a wrong password, so the response
+does not show which one failed (FR-22 in the [RTM](../05-rtm/README.md)).
+
+**Evidence:** `server/controllers/orderController.js`, `server/controllers/authController.js`, `server/controllers/productController.js`, `server/middleware/authGuard.js`, `client/src/context/AuthContext.jsx`, `client/src/hooks/useDebounce.js`, `client/src/pages/CheckoutPage.jsx`
